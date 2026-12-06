@@ -1638,9 +1638,22 @@ func extractConversationAlias(payload []byte) string {
 	return ""
 }
 
+// AffinityGroupHeader names a group of sessions that share one credential binding. A
+// client whose sessions start afresh often but repeat one long prompt prefix (a voice
+// assistant that rotates its session) sets it, so every session of the group lands on
+// the account that already holds the prefix in its prompt cache.
+const AffinityGroupHeader = "X-Cpa-Affinity-Group"
+
+// affinityGroupMaxLen bounds the group name; a longer value is ignored.
+const affinityGroupMaxLen = 128
+
 // extractExplicitSessionIDs returns only client- or execution-provided identities.
 // LCP fallback must run after this function so explicit harness sessions remain authoritative.
+// An affinity group, when the client names one, comes first.
 func extractExplicitSessionIDs(headers http.Header, payload []byte, metadata map[string]any) (string, string) {
+	if group := affinityGroup(headers); group != "" {
+		return "group:" + group, ""
+	}
 	info, ok := cliproxysession.ExtractSessionInfo(headers, payload, metadata)
 	if !ok || info.ClientType == "lcp" {
 		return "", ""
@@ -1919,4 +1932,22 @@ func extractResponsesAPIContent(content gjson.Result) string {
 // Deprecated: Use ExtractSessionID instead.
 func extractSessionID(payload []byte) string {
 	return ExtractSessionID(nil, payload, nil)
+}
+
+// affinityGroup returns the client's affinity group, or "" when the header is absent or
+// not a short single-line token.
+func affinityGroup(headers http.Header) string {
+	if headers == nil {
+		return ""
+	}
+	group := strings.TrimSpace(headers.Get(AffinityGroupHeader))
+	if group == "" || len(group) > affinityGroupMaxLen {
+		return ""
+	}
+	for _, r := range group {
+		if r < 0x21 || r > 0x7e {
+			return ""
+		}
+	}
+	return group
 }
