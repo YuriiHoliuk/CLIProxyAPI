@@ -1,9 +1,12 @@
 package auth
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
+
+	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
 )
 
 type testRefreshEvaluator struct{}
@@ -262,5 +265,47 @@ func TestAuthAutoRefreshLoop_PopDue_AfterSystemSuspendResume(t *testing.T) {
 	dueAfter := loop.popDue(afterResume)
 	if len(dueAfter) != 1 || dueAfter[0] != "gemini-oauth" {
 		t.Fatalf("popDue() after resume = %v, want [gemini-oauth]", dueAfter)
+	}
+}
+
+func TestAutoRefreshDueAuthThatMustNotRefreshWaitsOneInterval(t *testing.T) {
+	// sdk/auth registers Claude's refresh lead in production; this package does not import it.
+	setRefreshLeadFactory(t, "claude", func() *time.Duration {
+		d := 4 * time.Hour
+		return &d
+	})
+	manager := NewManager(nil, &RoundRobinSelector{}, nil)
+	manager.SetConfig(&internalconfig.Config{Claude: internalconfig.ClaudeConfig{ProxyOnly: true}})
+	loop := newAuthAutoRefreshLoop(manager, 5*time.Second, 1)
+	manager.refreshLoop = loop
+	now := time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC)
+	auth := &Auth{
+		ID:       "setup-token",
+		Provider: "claude",
+		Status:   StatusActive,
+		Metadata: map[string]any{
+			"access_token": "sk-ant-oat01-expired",
+			"expired":      now.Add(-time.Hour).Format(time.RFC3339),
+		},
+	}
+	if _, err := manager.Register(context.Background(), auth); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	loop.rebuild(now)
+	if next, ok := loop.peek(); !ok || next.After(now) {
+		t.Fatalf("expired auth not due at start: next=%s ok=%v", next, ok)
+	}
+
+	loop.handleDue(context.Background(), now)
+
+	next, ok := loop.peek()
+	if !ok {
+		t.Fatal("auth dropped from the schedule")
+	}
+	if want := now.Add(5 * time.Second); !next.Equal(want) {
+		t.Fatalf("requeued at %s, want %s: a requeue at now spins the timer", next, want)
+	}
+	if got := len(loop.jobs); got != 0 {
+		t.Fatalf("proxy-only auth queued %d refresh jobs", got)
 	}
 }

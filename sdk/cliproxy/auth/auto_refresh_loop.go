@@ -287,6 +287,12 @@ func (l *authAutoRefreshLoop) handleDueAuth(ctx context.Context, now time.Time, 
 	}
 
 	if !shouldRefresh {
+		// An auth that is due but must not refresh (Claude proxy-only, an expired
+		// setup-token) gets next == now. Requeueing it at now fires the timer with no
+		// wait, forever, and keeps a core busy. Check it again after one interval.
+		if !next.After(now) {
+			next = now.Add(l.interval)
+		}
 		l.upsert(authID, next)
 		return
 	}
