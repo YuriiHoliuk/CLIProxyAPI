@@ -18,7 +18,7 @@ func TestNewClaudeModelsRouteFromLocalClaudeCatalog(t *testing.T) {
 	modelRegistry.RegisterClient(client, "claude", models)
 	t.Cleanup(func() { modelRegistry.UnregisterClient(client) })
 	handler := NewBaseAPIHandlers(&sdkconfig.SDKConfig{}, coreauth.NewManager(nil, nil, nil))
-	for _, id := range []string{"claude-haiku-5-5", "claude-fable-5-2"} {
+	for _, id := range []string{"claude-haiku-5-5", "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6"} {
 		for _, model := range []string{id, id + "(medium)", id + "(xhigh)"} {
 			providers, normalized, errMsg := handler.getRequestDetailsWithOptions(model, false, false)
 			if errMsg != nil || !reflect.DeepEqual(providers, []string{"claude"}) || normalized != model {
