@@ -513,6 +513,14 @@ func (r *UsageReporter) PublishFailureWithDetail(ctx context.Context, detail usa
 	r.publishWithOutcome(ctx, detail, true, failFromErrors(errs...))
 }
 
+// PublishAborted records an attempt whose caller left before the upstream reported usage.
+// It does nothing while the context is live or once the attempt has been published.
+func (r *UsageReporter) PublishAborted(ctx context.Context) {
+	if ctx != nil && ctx.Err() != nil {
+		r.PublishFailure(ctx, ctx.Err())
+	}
+}
+
 func (r *UsageReporter) TrackFailure(ctx context.Context, errPtr *error) {
 	if r == nil || errPtr == nil {
 		return
