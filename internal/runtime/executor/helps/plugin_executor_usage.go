@@ -181,6 +181,12 @@ func MergeStreamUsageDetail(existing, update usage.Detail) usage.Detail {
 	if merged.ReasoningTokens == 0 && existing.ReasoningTokens > 0 {
 		merged.ReasoningTokens = existing.ReasoningTokens
 	}
+	if merged.CacheCreation1hTokens == 0 {
+		merged.CacheCreation1hTokens = existing.CacheCreation1hTokens
+	}
+	if merged.ResponseID == "" {
+		merged.ResponseID = existing.ResponseID
+	}
 	if merged.ResponseServiceTier == "" {
 		merged.ResponseServiceTier = existing.ResponseServiceTier
 	}

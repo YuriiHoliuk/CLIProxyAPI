@@ -60,6 +60,16 @@ func (q *QuotaState) ObserveResponseHeadersForProvider(provider string, headers 
 	return true
 }
 
+// QuotaWindowsFromHeaders returns the account windows one response reports, and
+// nothing the account was known to have before it.
+func QuotaWindowsFromHeaders(provider string, headers http.Header, observedAt time.Time) []BalanceWindow {
+	var quota QuotaState
+	if !quota.ObserveResponseHeadersForProvider(provider, headers, observedAt) {
+		return nil
+	}
+	return quota.BalanceWindows
+}
+
 // ClearObservationSignals removes only passive observation data. It leaves
 // cooldown and scheduler state untouched.
 func (q *QuotaState) ClearObservationSignals() bool {

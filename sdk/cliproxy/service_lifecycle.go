@@ -55,6 +55,7 @@ func (s *Service) Run(ctx context.Context) error {
 
 	s.startModelCatalogUpdaters(ctx)
 
+	s.startUsageLedger()
 	usage.StartDefault(ctx)
 	homeEnabled := s.cfg != nil && s.cfg.Home.Enabled
 	if homeEnabled {
@@ -367,6 +368,7 @@ func (s *Service) Shutdown(ctx context.Context) error {
 			}
 		}
 
+		s.stopUsageLedger(ctx)
 		usage.StopDefault()
 	})
 	return shutdownErr
