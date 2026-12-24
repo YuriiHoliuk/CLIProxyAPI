@@ -12,6 +12,21 @@ Quota is observed from the existing Claude unified headers, Codex HTTP headers a
 
 `GET /usage` returns token-free local snapshots and scores. `/dashboard` displays them and reads only that local endpoint. Each timeline tab holds one window length: 5 hours, a week, or a month (windows longer than 8 days, such as a 30-day Codex limit); the Month tab appears only when such a window exists. The Fable tab shows Fable weekly limits once one is observed, and a row notes when the weekly limit is the tighter of the two. When a weekly window resets, the proxy appends its last observed usage to `quota-resets.jsonl` beside the config (or under `WRITABLE_PATH`) and logs a `quota window reset` line. It records a window before the next observation replaces it, and `/usage` reads record windows of idle accounts. `GET /usage/resets?days=90` returns those records, and the dashboard's History tab shows them as a table: one row per calendar week, one column per subscription, with the share of the weekly limit used before its reset. Fable windows are recorded with `"model": "fable"` and stay out of that table. The proxy API key policy also applies to `/usage`; an empty access key list permits an unauthenticated tailnet deployment. Management credentials, OAuth import and arbitrary API-call routes remain disabled when no management secret is configured. Bind to the host's Tailscale address, not all interfaces.
 
+# Usage ledger
+
+The proxy appends one JSON line per upstream attempt to `usage-ledger/YYYY-MM-DD.jsonl` (UTC) beside the config, or under `WRITABLE_PATH`. It is on whenever the service has a config file. The proxy never deletes or reads these files; analytics belong in another process.
+
+A line holds the attempt id, the provider's response id, start time, latency, credential id, model, effort, raw session and parent session keys, client address and User-Agent, outcome, token counts, and the account windows that this response's headers reported. It holds no prompt, response text, error body, credential or account label. `tokens.in`, `cache_read`, `cache_write`, `out` and `unclassified` add up to `total`; `cache_write_1h` is part of `cache_write` and `reasoning` is part of `out`. A subagent's session key is `claude:<session>:agent:<id>`.
+
+Rules for readers:
+
+- `id` is unique per attempt. A write that failed halfway is retried whole, so deduplicate by `id`.
+- Skip a line that does not parse. A crash or a full disk can cut one short; the next write starts a new line.
+- Lines with `event` are not requests. `start` marks a process start. `dropped` counts lines lost before it, because the disk refused writes until the queue filled up.
+- Count failed attempts too. A caller that left mid-stream still spent the input; its output count stops at the last number the provider sent. Codex reports usage only when a response completes, so an aborted Codex turn has zero tokens.
+
+The writer runs behind the usage queue and never blocks a request. While the disk is full or stuck it keeps 4096 lines and retries every 5 seconds. Shutdown waits up to 3 seconds for the last lines.
+
 # Claude proxy-only mode
 
 Set `upstream.claude.proxy-only: true` for native Claude Code/Agent SDK clients. Claude credentials must be locally imported setup-tokens with `is_setup_token: true`, `machine_device_id` from the exit node's native Claude profile, and optional `setup_account_uuid` from that profile. A cached native account UUID is preserved; a profile without one uses an empty UUID. The proxy never resolves it through a profile endpoint.

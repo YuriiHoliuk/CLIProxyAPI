@@ -6,12 +6,14 @@ package cliproxy
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/api"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/home"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/homeplugins"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/usageledger"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/wsrelay"
 	sdkaccess "github.com/router-for-me/CLIProxyAPI/v8/sdk/access"
@@ -47,6 +49,9 @@ type Service struct {
 
 	// configPath is the path to the configuration file.
 	configPath string
+
+	// usageLedger records requests on disk while the service runs.
+	usageLedger atomic.Pointer[usageledger.Ledger]
 
 	// tokenProvider handles loading token-based clients.
 	tokenProvider TokenClientProvider

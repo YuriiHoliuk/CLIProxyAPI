@@ -200,6 +200,8 @@ func (e *ClaudeExecutor) streamProxyOnlyClaude(ctx context.Context, auth *clipro
 				select {
 				case out <- cliproxyexecutor.StreamChunk{Payload: line}:
 				case <-ctx.Done():
+					// The caller left, but the provider already counted the input.
+					usage.PublishFailure(ctx, reporter, ctx.Err())
 					return
 				}
 			}
@@ -212,6 +214,7 @@ func (e *ClaudeExecutor) streamProxyOnlyClaude(ctx context.Context, auth *clipro
 					usage.PublishFailure(ctx, reporter, readErr)
 				} else {
 					usage.Publish(ctx, reporter)
+					reporter.EnsurePublished(ctx)
 				}
 				return
 			}

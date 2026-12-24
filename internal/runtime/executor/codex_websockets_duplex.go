@@ -360,6 +360,7 @@ func (e *CodexWebsocketsExecutor) streamCodexDuplex(
 			}
 		}
 		reporter := initialReporter
+		defer func() { reporter.PublishAborted(ctx) }()
 		firstResponse := true
 		responseActive := false
 		outputItems := make(map[int64][]byte)

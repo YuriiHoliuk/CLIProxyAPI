@@ -86,6 +86,12 @@ type Detail struct {
 	TotalTokens         int64
 	TokenBreakdown      TokenBreakdown
 	ResponseServiceTier string
+	// CacheCreation1hTokens is the part of CacheCreationTokens written with a
+	// one-hour lifetime, which providers price higher.
+	CacheCreation1hTokens int64
+	// ResponseID is the provider's id of the response (Claude message id, OpenAI
+	// response id), empty when unknown.
+	ResponseID string
 }
 
 type requestedModelAliasContextKey struct{}
@@ -307,6 +313,8 @@ type Manager struct {
 	cond   *sync.Cond
 	queue  []queueItem
 	closed bool
+	// done is closed when the dispatcher has delivered every queued record.
+	done chan struct{}
 
 	pluginsMu sync.RWMutex
 	plugins   []Plugin
@@ -331,7 +339,14 @@ func (m *Manager) Start(ctx context.Context) {
 		}
 		var workerCtx context.Context
 		workerCtx, m.cancel = context.WithCancel(ctx)
-		go m.run(workerCtx)
+		done := make(chan struct{})
+		m.mu.Lock()
+		m.done = done
+		m.mu.Unlock()
+		go func() {
+			defer close(done)
+			m.run(workerCtx)
+		}()
 	})
 }
 
@@ -349,6 +364,25 @@ func (m *Manager) Stop() {
 		m.mu.Unlock()
 		m.cond.Broadcast()
 	})
+}
+
+// Drain waits after Stop until every queued record reached the plugins, or ctx ends.
+func (m *Manager) Drain(ctx context.Context) error {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	done := m.done
+	m.mu.Unlock()
+	if done == nil {
+		return nil
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Register appends a plugin to the delivery list.
