@@ -164,7 +164,8 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			if errEnd := m.endHomeSelectionBeforeRedispatch(ctx, selection, "prepare_failed"); errEnd != nil {
 				return cliproxyexecutor.Response{}, errEnd
 			}
-			lastErr = errPrepare
+			releaseRefusedCredential(attempted, auth.ID, errPrepare)
+			lastErr = moreTelling(lastErr, errPrepare)
 			roundTiming.Observe(lastErr)
 			continue
 		}
@@ -250,7 +251,7 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			}
 			if errExecute != nil {
 				if hasUpstreamExecutionAttempt(errExecute) {
-					upstreamErr = errExecute
+					upstreamErr = moreTelling(upstreamErr, errExecute)
 				}
 				warnLogUpstreamFailure(execCtx, entry, selection.Provider, upstreamModel, preparedAuth, durationHomeExec, errExecute)
 			}
@@ -273,7 +274,8 @@ func (m *Manager) executeHomeOnce(ctx context.Context, providers []string, req c
 			action, okAction := matchRequestScopedErrorAction(preparedAuth, errExecute, m.runtimeConfigSnapshot())
 			applyRequestScopedActionToResult(action, okAction, &result)
 			m.reportHomeResult(execCtx, result, preparedAuth)
-			lastErr = errExecute
+			releaseRefusedCredential(attempted, auth.ID, errExecute)
+			lastErr = moreTelling(lastErr, errExecute)
 			if okAction {
 				if isRequestScopedStop(action, okAction) {
 					releaseAttempt()
