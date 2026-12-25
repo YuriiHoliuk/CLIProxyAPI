@@ -554,7 +554,8 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: stateModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(errPrepare), Options: pickOpts, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch}
 			m.MarkResult(execCtx, result)
-			lastErr = errPrepare
+			releaseRefusedCredential(attempted, auth.ID, errPrepare)
+			lastErr = moreTelling(lastErr, errPrepare)
 			continue
 		}
 		executor = executorForAuth(executor, auth)
@@ -602,7 +603,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			durationExec := time.Since(startExec)
 			if errExec != nil {
 				if hasUpstreamExecutionAttempt(errExec) {
-					upstreamErr = errExec
+					upstreamErr = moreTelling(upstreamErr, errExec)
 				}
 				if errCtx := execCtx.Err(); errCtx != nil {
 					return cliproxyexecutor.Response{}, errCtx
@@ -619,7 +620,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 					durationRetry := time.Since(startRetry)
 					if errExec != nil {
 						if hasUpstreamExecutionAttempt(errExec) {
-							upstreamErr = errExec
+							upstreamErr = moreTelling(upstreamErr, errExec)
 						}
 						warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationRetry, errExec)
 						if errCtx := execCtx.Err(); errCtx != nil {
@@ -674,12 +675,13 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			return resp, nil
 		}
 		if authErr != nil {
+			releaseRefusedCredential(attempted, auth.ID, authErr)
 			action, okAction := matchRequestScopedErrorAction(auth, authErr, m.runtimeConfigSnapshot())
 			if okAction {
 				if isRequestScopedStop(action, okAction) {
 					return cliproxyexecutor.Response{}, wrapRequestStopError(authErr)
 				}
-				lastErr = authErr
+				lastErr = moreTelling(lastErr, authErr)
 				if homeMode {
 					homeAuthCount++
 				}
@@ -688,7 +690,7 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			if isResponsesCompactRequestFaultError(opts, authErr) || isRequestInvalidError(authErr) {
 				return cliproxyexecutor.Response{}, authErr
 			}
-			lastErr = authErr
+			lastErr = moreTelling(lastErr, authErr)
 			if homeMode {
 				homeAuthCount++
 			}
@@ -771,7 +773,8 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			}
 			result := Result{AuthID: auth.ID, Provider: provider, Model: stateModel, RouteModel: routeModel, Success: false, Error: resultErrorFromError(errPrepare), Options: pickOpts, SkipQuotaObservation: true, CredentialVersion: auth.CredentialVersion, RegistrationEpoch: auth.RegistrationEpoch}
 			m.MarkResult(execCtx, result)
-			lastErr = errPrepare
+			releaseRefusedCredential(attempted, auth.ID, errPrepare)
+			lastErr = moreTelling(lastErr, errPrepare)
 			continue
 		}
 		executor = executorForAuth(executor, auth)
@@ -819,7 +822,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			durationExec := time.Since(startExec)
 			if errExec != nil {
 				if hasUpstreamExecutionAttempt(errExec) {
-					upstreamErr = errExec
+					upstreamErr = moreTelling(upstreamErr, errExec)
 				}
 				if errCtx := execCtx.Err(); errCtx != nil {
 					return cliproxyexecutor.Response{}, errCtx
@@ -836,7 +839,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 					durationRetry := time.Since(startRetry)
 					if errExec != nil {
 						if hasUpstreamExecutionAttempt(errExec) {
-							upstreamErr = errExec
+							upstreamErr = moreTelling(upstreamErr, errExec)
 						}
 						warnLogUpstreamFailure(execCtx, entry, provider, upstreamModel, auth, durationRetry, errExec)
 						if errCtx := execCtx.Err(); errCtx != nil {
@@ -895,12 +898,13 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			return resp, nil
 		}
 		if authErr != nil {
+			releaseRefusedCredential(attempted, auth.ID, authErr)
 			action, okAction := matchRequestScopedErrorAction(auth, authErr, m.runtimeConfigSnapshot())
 			if okAction {
 				if isRequestScopedStop(action, okAction) {
 					return cliproxyexecutor.Response{}, wrapRequestStopError(authErr)
 				}
-				lastErr = authErr
+				lastErr = moreTelling(lastErr, authErr)
 				if homeMode {
 					homeAuthCount++
 				}
@@ -909,7 +913,7 @@ func (m *Manager) executeCountMixedOnce(ctx context.Context, providers []string,
 			if isRequestInvalidError(authErr) {
 				return cliproxyexecutor.Response{}, authErr
 			}
-			lastErr = authErr
+			lastErr = moreTelling(lastErr, authErr)
 			if homeMode {
 				homeAuthCount++
 			}
@@ -1125,7 +1129,8 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			} else {
 				m.MarkResult(execCtx, result)
 			}
-			lastErr = errPrepare
+			releaseRefusedCredential(attempted, auth.ID, errPrepare)
+			lastErr = moreTelling(lastErr, errPrepare)
 			if homeMode {
 				roundTiming.Observe(lastErr)
 			}
@@ -1187,8 +1192,9 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 		}
 		streamResult, errStream := m.executeStreamWithModelPool(execCtx, executor, auth, provider, execReq, execOpts, routeModel, streamExecutionModel, models, pooled, aliasResult, routing, !homeMode || selection != nil, selection != nil)
 		if errStream != nil {
+			releaseRefusedCredential(attempted, auth.ID, errStream)
 			if hasUpstreamExecutionAttempt(errStream) {
-				upstreamErr = errStream
+				upstreamErr = moreTelling(upstreamErr, errStream)
 			}
 			if selection != nil {
 				excludeAuth := shouldExcludeHomeAuthAfterStreamError(execCtx, auth, errStream)
@@ -1215,7 +1221,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 				if isRequestScopedStop(action, okAction) {
 					return nil, wrapRequestStopError(errStream)
 				}
-				lastErr = errStream
+				lastErr = moreTelling(lastErr, errStream)
 				if homeMode {
 					roundTiming.Observe(lastErr)
 				}
@@ -1227,7 +1233,7 @@ func (m *Manager) executeStreamMixedOnce(ctx context.Context, providers []string
 			if isRequestInvalidError(errStream) {
 				return nil, errStream
 			}
-			lastErr = errStream
+			lastErr = moreTelling(lastErr, errStream)
 			if homeMode {
 				roundTiming.Observe(lastErr)
 			}

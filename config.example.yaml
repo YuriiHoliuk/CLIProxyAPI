@@ -189,6 +189,8 @@ routing:
     # after per-credential round filtering. Set to 0 to try all available
     # credentials. Credentials skipped by this cap still age with the global round,
     # so the cap does not guarantee a fixed number of actual retries per credential.
+    # A credential whose whole organization the upstream refuses (Anthropic:
+    # oauth_not_allowed_for_organization) does not count toward the cap.
     max-retry-credentials: 0
 
     # Maximum cooldown wait in seconds between retry rounds.
